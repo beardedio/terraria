@@ -54,8 +54,7 @@ Images tag as `<flavour>-<server version>`. `CI_REGISTRY_IMAGE` sets the registr
 - **TShock:** fetched automatically from the `Pryaxis/TShock` GitHub releases: up to 5 releases, stopping at `v5*`,
   skipping drafts, keeping at most one prerelease (and only if it is the newest), using the `linux-x64` asset.
 - **tshock-dev:** disabled. Its code in `01-update-images` is commented out, `containers/tshock-dev/latest` is
-  empty, and `template/tshock-dev/` is unused (old Mono/AppVeyor build). `README.md` still describes the
-  `tshock-dev-latest` tag.
+  empty, and `template/tshock-dev/` is unused (old Mono/AppVeyor build).
 
 ## CI (`.github/workflows/main.yml`)
 
