@@ -7,7 +7,7 @@ Docker images to run a Terraria Server. Images with [TShock Server](https://gith
 
 ### Usage
 ```
-docker create --rm -it \
+docker run --rm -dit \
   --name=terraria \
   -v <path to data>:/config \
   -e world=<world_file_name>.wld \
