@@ -6,8 +6,8 @@ This file provides guidance to AI coding agents when working with code in this r
 
 Docker images for a Terraria dedicated server, in two flavours: **vanilla** (the official server) and **tshock**
 (TShock, a modded server running on .NET 9). Images are published to `ghcr.io/beardedio/terraria` and Docker Hub
-`beardedio/terraria`. There is no application code and no test suite. The repo is templates plus three generator
-scripts.
+`beardedio/terraria`. There is no application code and no test suite. The repo is templates plus four scripts:
+a Vanilla release check and three generators.
 
 ## Generated vs. source files
 
@@ -29,6 +29,7 @@ so a hand edit in `containers/` is lost on the next run. Template placeholders: 
 Run from anywhere; each script `cd`s to the repo root itself.
 
 ```bash
+./bin/00-check-vanilla [--dry-run]     # add a new Vanilla release to template/vanilla-versions, trim to 5 Release lines
 ./bin/01-update-images [github_token]   # regenerate containers/ (calls the GitHub API for TShock releases)
 ./bin/02-update-readme                   # regenerate README.md from template + containers/
 ./bin/03-build-images                    # docker build every containers/*/*/Dockerfile
@@ -48,9 +49,14 @@ Images tag as `<flavour>-<server version>`. `CI_REGISTRY_IMAGE` sets the registr
 
 ## How server versions get in
 
-- **Vanilla:** maintained by hand in `template/vanilla-versions` (`<version> <download-url>` per line). The script
-  reverse-sorts the lines as strings and takes the first as `latest`. The image's `VANILLA_VERSION` label is the
-  version with dots removed (e.g. `1458`). To add a release, add a line here.
+- **Vanilla:** listed in `template/vanilla-versions` (`<version> <download-url>` per line). `bin/00-check-vanilla`
+  maintains it: it reads the current server file name from `https://terraria.org/api/get/dedicated-servers-names`
+  (undocumented; see `docs/adr/0001-discover-vanilla-releases-from-terraria-org.md`), adds the new version, and keeps
+  only the newest version of each of the 5 newest Release lines (e.g. `1.4.6.3` replaces `1.4.6.2`). It fails without
+  changing anything when the file name isn't exactly 4 digits, the version is older than the one listed for its
+  Release line, or the download isn't a zip. When it fails, add the line by hand (the next daily run trims the
+  file). `01-update-images` builds every line, sorted by version number, newest first as `latest`. The image's
+  `VANILLA_VERSION` label is the version with dots removed (e.g. `1458`).
 - **TShock:** fetched automatically from the `Pryaxis/TShock` GitHub releases: up to 5 releases, stopping at `v5*`,
   skipping drafts, keeping at most one prerelease (and only if it is the newest), using the `linux-x64` asset.
 - **tshock-dev:** disabled. Its code in `01-update-images` is commented out, `containers/tshock-dev/latest` is
@@ -62,6 +68,10 @@ Runs on push to `main` that touches `containers/**` or `template/**`, weekly (Mo
 dispatch. It runs `01` then `02`, commits the result as `CI: Autobuild Repo` (author `bskrtich-ci`), then builds
 and pushes every image to ghcr.io and Docker Hub, and updates the Docker Hub description. Every run rebuilds every
 image, so base-image updates reach all tags weekly. Changes to `bin/` alone don't trigger a build.
+
+`.github/workflows/check-vanilla.yml` runs `00-check-vanilla` daily (08:00 UTC) or by manual dispatch. If the
+version list changed, it commits it as `bskrtich-ci` (e.g. `CI: Add Vanilla 1.4.6.3, drop 1.4.6.2`) and starts the
+Auto Build workflow with `gh workflow run`, because a push made with `GITHUB_TOKEN` doesn't trigger workflows.
 
 ## Runtime contract of the images
 

@@ -24,6 +24,11 @@ The release number of a Flavour's server software, as used in its Tag: a Terrari
 (`1.4.6.2`), a TShock release for TShock (`6.2.1`).
 _Avoid_: version (unqualified), build
 
+**Release line**:
+The Vanilla Server versions that share their first three parts (`1.4.6` for `1.4.6.2`). Newer Server versions in a
+Release line are bug-fix releases of it; only the newest one in each Release line gets an Image.
+_Avoid_: minor version, series
+
 **Terraria version**:
 The game release a server is compatible with, which game clients must match to connect. For Vanilla it equals the
 Server version; for TShock it is whatever that TShock release targets.

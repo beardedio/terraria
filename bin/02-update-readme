@@ -1,5 +1,5 @@
 #! /usr/bin/env python3
-import sys, os, glob, datetime, urllib
+import sys, os, re, glob, datetime, urllib
 
 #####
 #
@@ -48,7 +48,12 @@ repodir = os.getcwd()
 print("Generating tag list")
 tags = ""
 
-for filepath in sorted(glob.iglob(repodir+'/containers/*/[!latest]*'), reverse=True):
+# Sort by flavour, then by version number, newest first
+def tag_sort_key(path):
+    folder, version = path.split('/')[-2:]
+    return (folder, tuple(int(part) if part.isdigit() else -1 for part in re.split(r'[.-]', version)))
+
+for filepath in sorted(glob.iglob(repodir+'/containers/*/[!latest]*'), key=tag_sort_key, reverse=True):
     os.chdir(filepath)
 
     version = os.path.basename(os.getcwd())

@@ -1,0 +1,41 @@
+name: Check Vanilla Release
+
+# Looks for a new Vanilla server release on terraria.org. When template/vanilla-versions changes, commits it and
+# starts the Auto Build workflow (a commit pushed with GITHUB_TOKEN does not trigger it on its own).
+# See docs/adr/0001-discover-vanilla-releases-from-terraria-org.md
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 8 * * *' # UTC
+
+permissions:
+  contents: write # commit template/vanilla-versions
+  actions: write # start the Auto Build workflow
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Check for a new Vanilla release
+      run: ./bin/00-check-vanilla
+      env:
+        CHECK_VANILLA_MESSAGE_FILE: ${{ runner.temp }}/commit-message
+
+    - name: Commit and start Auto Build
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        if git diff --quiet -- template/vanilla-versions; then
+          echo "No new Vanilla release"
+          exit 0
+        fi
+        git config user.name "bskrtich-ci"
+        git config user.email "bskrtich-ci@bearded.io"
+        git add template/vanilla-versions
+        git commit -F "$RUNNER_TEMP/commit-message"
+        git push
+        gh workflow run main.yml --ref "$GITHUB_REF_NAME"

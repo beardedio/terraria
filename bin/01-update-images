@@ -268,7 +268,8 @@ with open(repodir+'/template/vanilla-versions') as fin:
     for line in fin:
         if len(line.strip()) > 0:
             version_list.append(line.strip())
-version_list.sort(reverse=True)
+# Sort newest first, by number (so 1.4.10.0 sorts above 1.4.9.0)
+version_list.sort(key=lambda line: tuple(int(part) for part in line.split()[0].split('.')), reverse=True)
 
 # Delete existing version folders
 print('Deleting versions from: '+version_folder)

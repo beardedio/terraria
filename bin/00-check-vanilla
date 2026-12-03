@@ -1,0 +1,174 @@
+#! /usr/bin/env python3
+import os, sys, re, json, urllib.request, urllib.error
+
+#####
+#
+# This script checks terraria.org for a new Vanilla server release, adds it to
+# template/vanilla-versions and trims that file to the newest version of each of
+# the newest Release lines. See docs/adr/0001-discover-vanilla-releases-from-terraria-org.md
+#
+# Usage: ./bin/00-check-vanilla [--dry-run]
+#
+# Exits non-zero, without changing anything, when the release can't be read
+# unambiguously. A human then edits template/vanilla-versions by hand.
+#
+# When the file changes, the commit message is written to the path in the
+# CHECK_VANILLA_MESSAGE_FILE env var (if set).
+#
+#####
+
+#####
+# Configuration
+#####
+release_line_limit = 5
+names_url = 'https://terraria.org/api/get/dedicated-servers-names'
+download_url = 'https://www.terraria.org/api/download/pc-dedicated-server/'
+user_agent = 'terraria-docker-image-check'
+
+
+# Change to root of repo
+os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+versions_file = 'template/vanilla-versions'
+
+dry_run = '--dry-run' in sys.argv[1:]
+
+
+def fail(message):
+    sys.stdout.flush()
+    print('ERROR: '+message, file=sys.stderr)
+    print('Nothing was changed. Check terraria.org and edit '+versions_file+' by hand if needed.', file=sys.stderr)
+    sys.exit(1)
+
+
+def version_key(version):
+    return tuple(int(part) for part in version.split('.'))
+
+
+def release_line(version):
+    return version_key(version)[:3]
+
+
+def request(url, method='GET'):
+    req = urllib.request.Request(url, method=method, headers={'User-Agent': user_agent})
+    try:
+        return urllib.request.urlopen(req, timeout=30)
+    except (urllib.error.URLError, TimeoutError) as err:
+        fail('Request to '+url+' failed: '+str(err))
+
+
+#####
+# Read the current version list
+#####
+versions = {}
+with open(versions_file) as f:
+    for line in f:
+        line = line.strip()
+        if not line:
+            continue
+        version, url = line.split()
+        versions[version] = url
+
+
+#####
+# Find the current release on terraria.org
+#####
+print('Checking '+names_url)
+with request(names_url) as r:
+    body = r.read().decode('utf-8')
+
+try:
+    names = json.loads(body)
+except json.JSONDecodeError:
+    fail('Unexpected response (not JSON): '+body[:200])
+
+if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+    fail('Unexpected response (not a list of file names): '+body[:200])
+
+names = set(names)
+if len(names) != 1:
+    fail('The endpoint lists different server files: '+', '.join(sorted(names)))
+
+name = names.pop()
+match = re.fullmatch(r'terraria-server-(\d{4})\.zip', name)
+if not match:
+    fail('Cannot read an unambiguous Server version from the file name "'+name+'"')
+
+new_version = '.'.join(match.group(1))
+new_url = download_url+name
+print('terraria.org lists '+name+' ('+new_version+')')
+
+
+#####
+# Add the new version, replacing older ones in its Release line
+#####
+added = None
+replaced = []
+if new_version not in versions:
+    same_line = [v for v in versions if release_line(v) == release_line(new_version)]
+    newer = [v for v in same_line if version_key(v) > version_key(new_version)]
+    if newer:
+        fail(new_version+' is older than '+', '.join(newer)+', already listed for its Release line')
+
+    print('Checking '+new_url)
+    with request(new_url, method='HEAD') as r:
+        content_type = r.headers.get('Content-Type', '')
+    if content_type != 'application/zip':
+        fail(new_url+' did not answer with a zip (Content-Type: '+content_type+')')
+
+    for v in same_line:
+        del versions[v]
+    replaced = same_line
+    versions[new_version] = new_url
+    added = new_version
+else:
+    print(new_version+' is already listed')
+
+
+#####
+# Trim to the newest version of each of the newest Release lines
+#####
+newest_per_line = {}
+for v in versions:
+    line = release_line(v)
+    if line not in newest_per_line or version_key(v) > version_key(newest_per_line[line]):
+        newest_per_line[line] = v
+
+kept = sorted(newest_per_line.values(), key=version_key, reverse=True)[:release_line_limit]
+dropped = sorted((set(versions) - set(kept)) | set(replaced), key=version_key, reverse=True)
+
+new_contents = ''.join(v+' '+versions[v]+'\n' for v in kept)
+with open(versions_file) as f:
+    old_contents = f.read()
+
+if new_contents == old_contents:
+    print('No changes')
+    sys.exit(0)
+
+
+#####
+# Write the result
+#####
+if added and dropped:
+    message = 'CI: Add Vanilla '+added+', drop '+', '.join(dropped)
+elif added:
+    message = 'CI: Add Vanilla '+added
+elif dropped:
+    message = 'CI: Drop Vanilla '+', '.join(dropped)
+else:
+    message = 'CI: Sort Vanilla versions'
+
+print(message)
+print('New '+versions_file+':')
+print(new_contents, end='')
+
+if dry_run:
+    print('Dry run: nothing written')
+    sys.exit(0)
+
+with open(versions_file, 'w') as f:
+    f.write(new_contents)
+
+message_file = os.environ.get('CHECK_VANILLA_MESSAGE_FILE')
+if message_file:
+    with open(message_file, 'w') as f:
+        f.write(message+'\n')
