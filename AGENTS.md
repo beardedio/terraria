@@ -42,11 +42,11 @@ cd containers/vanilla/1.4.5.8 && docker build --build-arg VCS_REF=$(git rev-pars
 docker run --rm -it -v /tmp/tconfig:/config terraria-test   # interactive: prompts to create/select a world
 ```
 
-Images tag as `<flavour>-<version>`. `CI_REGISTRY_IMAGE` sets the registry (default `ghcr.io/beardedio/terraria`).
+Images tag as `<flavour>-<server version>`. `CI_REGISTRY_IMAGE` sets the registry (default `ghcr.io/beardedio/terraria`).
 `latest` points at the vanilla flavour (`LATEST_FOLDER="vanilla"` in `03-build-images`, `latest_folder` in
 `02-update-readme`).
 
-## How versions get in
+## How server versions get in
 
 - **Vanilla:** maintained by hand in `template/vanilla-versions` (`<version> <download-url>` per line). The script
   reverse-sorts the lines as strings and takes the first as `latest`. The image's `VANILLA_VERSION` label is the
@@ -62,7 +62,7 @@ Images tag as `<flavour>-<version>`. `CI_REGISTRY_IMAGE` sets the registry (defa
 Runs on push to `main` that touches `containers/**` or `template/**`, weekly (Mon 09:00 UTC), or by manual
 dispatch. It runs `01` then `02`, commits the result as `CI: Autobuild Repo` (author `bskrtich-ci`), then builds
 and pushes every image to ghcr.io and Docker Hub, and updates the Docker Hub description. Every run rebuilds every
-version, so base-image updates reach all tags weekly. Changes to `bin/` alone don't trigger a build.
+image, so base-image updates reach all tags weekly. Changes to `bin/` alone don't trigger a build.
 
 ## Runtime contract of the images
 
